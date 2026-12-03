@@ -210,6 +210,9 @@ private:
     float laneValueAt (int y) const;
     bool graphLanes = false;
     bool pianoRollView = false;
+public:
+    bool forceStepButtons = false;
+private:
     int graphLevel = 0; // notetools::Level
     int laneDownStep = -1;
     float laneDownValue = 0.0f;

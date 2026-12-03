@@ -776,7 +776,7 @@ void ChannelRackComponent::paint (juce::Graphics& g)
         const auto loopSteps = loopStepsOf (row); // the row loops: the repeats after its loop point are ghost steps
         const auto stepOn = litOn; // (the channel's lit-step colour, or the theme's)
 
-        if (showsNotePreview (pattern, row, pianoRollView)) // piano-roll notes: a miniature instead of the step buttons
+        if ((! forceStepButtons && showsNotePreview (pattern, row, pianoRollView))) // piano-roll notes: a miniature instead of the step buttons
         {
             paintNotePreview (g, row, pattern, channel.colour);
             if (loopSteps > 0)
@@ -1991,7 +1991,7 @@ void ChannelRackComponent::mouseDown (const juce::MouseEvent& e)
                 step %= loop; // a loop repeat edits the step it repeats
             const auto& pattern = song.patterns[(std::size_t) song.currentPattern];
 
-            if (showsNotePreview (pattern, row, pianoRollView)) // the miniature opens the Piano Roll (steps would break the melody)
+            if ((! forceStepButtons && showsNotePreview (pattern, row, pianoRollView))) // the miniature opens the Piano Roll (steps would break the melody)
             {
                 if (! flmods::popup (e.mods))
                 {
@@ -2237,7 +2237,7 @@ ui::Hint ChannelRackComponent::hintAt (juce::Point<int> p)
             h.text = name + " - " + tr ("Select: [LMB] one  [Ctrl]+[LMB] or [RMB] add/remove  [Shift]+[LMB] range  [LMB] drag range  [RMB] drag adds  [2xLMB] all  [Alt]+[Up]/[Down] moves the selection");
             break;
         case Area::grid:
-            if (! song.patterns.empty() && showsNotePreview (song.patterns[(std::size_t) song.currentPattern], row, pianoRollView))
+            if (! song.patterns.empty() && (! forceStepButtons && showsNotePreview (song.patterns[(std::size_t) song.currentPattern], row, pianoRollView)))
                 h.text = name + " - " + tr ("Piano Roll notes: [LMB] opens them in the Piano Roll");
             else
                 h.text = name + " - " + (hoverStep >= numSteps() ? tr ("After the pattern's end: [LMB] adds a step and makes the pattern longer")
@@ -2287,7 +2287,7 @@ void ChannelRackComponent::applyPaint (const juce::MouseEvent& e)
 
     if (row < 0 || row >= (int) song.channels.size() || step < 0 || step >= shownSteps() || e.x < stickyX + gridLeft()
         || song.channels[(std::size_t) row].instrument == InstrumentKind::audioClip
-        || showsNotePreview (song.patterns[(std::size_t) song.currentPattern], row, pianoRollView)) // drag-paint skips note rows
+        || (! forceStepButtons && showsNotePreview (song.patterns[(std::size_t) song.currentPattern], row, pianoRollView))) // drag-paint skips note rows
         return;
 
     if (row == lastPaintedRow && step == lastPaintedStep)

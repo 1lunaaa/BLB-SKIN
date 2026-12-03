@@ -301,6 +301,7 @@ void BandLabFxDrawer::setMode (Mode newMode)
         if (drumRack == nullptr)
         {
             auto rack = std::make_unique<ChannelRackComponent> (engine);
+            rack->forceStepButtons = true;
             rack->onOpenPianoRoll = [this] {
                 if (onOpenPianoRoll)
                     onOpenPianoRoll();
@@ -400,6 +401,7 @@ void BandLabFxDrawer::resized()
         if (drumRack == nullptr)
         {
             auto rack = std::make_unique<ChannelRackComponent> (engine);
+            rack->forceStepButtons = true;
             rack->onOpenPianoRoll = [this] {
                 if (onOpenPianoRoll)
                     onOpenPianoRoll();
