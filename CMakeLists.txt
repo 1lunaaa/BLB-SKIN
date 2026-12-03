@@ -593,7 +593,8 @@ endif()
 
 # --- Fixes de compilación en Windows/MSVC ---
 if(MSVC)
-  target_compile_options(LYNX PRIVATE /utf-8)
+  target_compile_options(LYNX PRIVATE /utf-8 $<$<CONFIG:Release>:/O2 /Oi /Ot>)
+  target_compile_options(lynx_core PRIVATE $<$<CONFIG:Release>:/O2 /Oi /Ot>)
   target_compile_definitions(LYNX PRIVATE WIN32_LEAN_AND_MEAN)
   target_compile_definitions(lynx_tests PRIVATE _USE_MATH_DEFINES)
   target_compile_options(lynx_tests PRIVATE /bigobj)

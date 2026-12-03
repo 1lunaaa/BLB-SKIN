@@ -1223,6 +1223,7 @@ const char* artName (Art a) { return a == Art::none ? "" : artkit::themeOf (a).n
 
 bool osReducedMotion()
 {
+    return true;
    #if JUCE_WINDOWS
     int animate = 1; // "Show animations in Windows" (Settings › Accessibility › Visual effects)
     if (lynxSystemParametersInfoW (0x1042 /* SPI_GETCLIENTAREAANIMATION */, 0, &animate, 0) != 0)

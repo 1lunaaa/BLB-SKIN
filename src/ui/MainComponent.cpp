@@ -599,6 +599,9 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
     recent.setMaxNumberOfItems (12);
     recent.restoreFromString (PluginHost::settingsFolder().getChildFile ("recentes.txt").loadFileAsString());
     addAndMakeVisible (menuBar);
+    menuBar.setBufferedToImage (true);
+    browser.setBufferedToImage (true);
+    hintBar.setBufferedToImage (true);
 
     for (auto* c : std::initializer_list<juce::Component*> { &newButton, &openButton, &saveButton, &exportButton, &undoButton, &redoButton, &playButton, &stopButton,
                                                              &recordButton, &recordMenuButton, &patternModeButton, &songModeButton, &metronomeButton, &typingPianoButton, &countInButton, &waitInputButton,
