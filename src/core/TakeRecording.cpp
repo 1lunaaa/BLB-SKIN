@@ -131,8 +131,14 @@ static int takeTrackPick (const Song& song, int insert, std::int64_t start, std:
     };
     if (insert > 0)
     {
-        // the audio track linked to this insert, when it is free there (a busy one gets a new track: FL's lanes)
-        for (int t = 0; t < (int) song.playlistTracks.size(); ++t)
+        // Si hay varias pistas compartiendo este insert (p. ej. pista replicada), priorizar la libre más abajo
+        for (int t = (int) song.playlistTracks.size() - 1; t >= 0; --t)
+        {
+            const auto& pt = song.playlistTracks[(std::size_t) t];
+            if (pt.mode == PlaylistTrackMode::audio && pt.mixerTrack == insert && freeAt (t))
+                return t;
+        }
+        for (int t = (int) song.playlistTracks.size() - 1; t >= 0; --t)
         {
             const auto& pt = song.playlistTracks[(std::size_t) t];
             if (pt.mode == PlaylistTrackMode::audio && pt.mixerTrack == insert)

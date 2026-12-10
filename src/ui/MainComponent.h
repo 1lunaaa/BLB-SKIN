@@ -30,6 +30,7 @@
 #include "ui/Toolbar.h"
 #include "ui/Updater.h"
 #include "ui/ValueControl.h"
+#include "ui/WelcomeHubComponent.h"
 #include "ui/Workspace.h"
 
 namespace lynx
@@ -598,6 +599,10 @@ private:
     HeldNotes heldKeys; // notes the typing piano is playing (tag: the key code)
     // Online Sessions P2 (round 169b): the live session (last: it ends, and tells the others, before anything goes)
     std::unique_ptr<LiveSessionManager> live;
+
+    std::unique_ptr<WelcomeHubComponent> welcomeHub;
+    void showWelcomeHub();
+    void hideWelcomeHub();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

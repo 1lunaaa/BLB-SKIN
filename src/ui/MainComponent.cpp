@@ -598,6 +598,8 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
     // recent files (stored in %APPDATA%\LYNX)
     recent.setMaxNumberOfItems (12);
     recent.restoreFromString (PluginHost::settingsFolder().getChildFile ("recentes.txt").loadFileAsString());
+    if (persistent)
+        showWelcomeHub();
     addAndMakeVisible (menuBar);
     menuBar.setBufferedToImage (true);
     browser.setBufferedToImage (true);
@@ -1065,6 +1067,11 @@ void MainComponent::resized()
     if (false)
         updateBar.setBounds (below.removeFromTop (updater::UpdateBar::height));
     workspace.setBounds (below);
+    if (welcomeHub != nullptr && welcomeHub->isVisible())
+    {
+        welcomeHub->setBounds (getLocalBounds());
+        welcomeHub->toFront (false);
+    }
     if (danceStage != nullptr)
     {
         danceStage->setBounds (getLocalBounds());
@@ -5324,6 +5331,7 @@ void MainComponent::newProject (bool askAlways)
 
 void MainComponent::startNewProject (Song song, const juce::File& file)
 {
+    hideWelcomeHub();
     engine.stop();
     engine.rewind();
     engine.setSong (std::move (song));
@@ -5460,6 +5468,7 @@ void MainComponent::openFileRequest (const juce::File& file)
 
 void MainComponent::openFile (const juce::File& file)
 {
+    hideWelcomeHub();
     juce::String error;
     crashguard::note (("opening project " + file.getFileName()).toStdString()); // session breadcrumb (round 111)
 
@@ -5570,6 +5579,7 @@ void MainComponent::flpImported (const juce::File& file)
 
 void MainComponent::openLynxProject (const juce::File& file)
 {
+    hideWelcomeHub();
     juce::String error, savedBy;
     auto song = ProjectFile::load (file, error, &savedBy);
 
@@ -6342,6 +6352,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int barIndex, const juce::String
 
     if (index == 0)
     {
+        menu.addItem (tr ("Start screen"), [this] { showWelcomeHub(); });
+        menu.addSeparator();
         menu.addItem (tr ("New") + shortcutText ("file.new"), [this] { newProject(); });
         menu.addItem (tr ("New project..."), [this] { newProject (true); });
 
@@ -6651,6 +6663,44 @@ juce::PopupMenu MainComponent::getMenuForIndex (int barIndex, const juce::String
     }
 
     return menu;
+}
+
+void MainComponent::showWelcomeHub()
+{
+    if (welcomeHub == nullptr)
+    {
+        WelcomeHubComponent::Callbacks cb;
+        cb.onNewProject = [this] {
+            hideWelcomeHub();
+            startNewProject (makeNewProject(), {});
+        };
+        cb.onOpenProject = [this] { chooseFileToOpen(); };
+        cb.onImportFlp = [this] { chooseFileToOpen(); };
+        cb.onOpenRecent = [this] (const juce::File& f) { openFile (f); };
+        cb.onTrashRecent = [this] (const juce::File& f) {
+            if (f.existsAsFile())
+                f.moveToTrash();
+            recent.removeFile (f);
+            PluginHost::settingsFolder().getChildFile ("recentes.txt").replaceWithText (recent.toString());
+            menuItemsChanged();
+        };
+        cb.getRecentList = [this]() -> juce::RecentlyOpenedFilesList& { return recent; };
+        cb.settingsFolder = PluginHost::settingsFolder();
+        welcomeHub = std::make_unique<WelcomeHubComponent> (std::move (cb));
+        addAndMakeVisible (*welcomeHub);
+    }
+    else
+    {
+        welcomeHub->refreshProjects();
+        welcomeHub->setVisible (true);
+    }
+    resized();
+}
+
+void MainComponent::hideWelcomeHub()
+{
+    if (welcomeHub != nullptr)
+        welcomeHub->setVisible (false);
 }
 
 std::unique_ptr<juce::AlertWindow> MainComponent::makeAboutWindow()

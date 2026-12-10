@@ -710,18 +710,28 @@ public:
             if (onOpenSlotEditor) onOpenSlotEditor (t, slot);
         };
 
-        playlist.onOpenTrackFx = [this] (int trackIdx) {
-            fxDrawer.setTrack (trackIdx + 1);
+        const auto resolveInsert = [this] (int trackIdx) {
+            const auto& song = engine.getSong();
+            if (trackIdx >= 0 && trackIdx < (int) song.playlistTracks.size())
+            {
+                const int m = song.playlistTracks[(std::size_t) trackIdx].mixerTrack;
+                if (m > 0 && m < (int) song.mixer.size())
+                    return m;
+            }
+            return trackIdx + 1;
+        };
+        playlist.onOpenTrackFx = [this, resolveInsert] (int trackIdx) {
+            fxDrawer.setTrack (resolveInsert (trackIdx));
             fxDrawer.setMode (BandLabFxDrawer::Mode::effects);
             toggleFxDrawer (true);
         };
-        playlist.onOpenTrackInput = [this] (int trackIdx) {
-            fxDrawer.setTrack (trackIdx + 1);
+        playlist.onOpenTrackInput = [this, resolveInsert] (int trackIdx) {
+            fxDrawer.setTrack (resolveInsert (trackIdx));
             fxDrawer.setMode (BandLabFxDrawer::Mode::input);
             toggleFxDrawer (true);
         };
-        playlist.onOpenDrumMachine = [this] (int trackIdx) {
-            fxDrawer.setTrack (trackIdx + 1);
+        playlist.onOpenDrumMachine = [this, resolveInsert] (int trackIdx) {
+            fxDrawer.setTrack (resolveInsert (trackIdx));
             fxDrawer.setMode (BandLabFxDrawer::Mode::drumMachine);
             toggleFxDrawer (true);
         };

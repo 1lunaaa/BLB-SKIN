@@ -1928,7 +1928,10 @@ void PlaylistComponent::paint (juce::Graphics& g)
                     const auto dotsBox = juce::Rectangle<float> (msPill.getX() - 16.0f, card.getY() + 1.0f, 14.0f, 18.0f);
 
                     const float titleX = card.getX() + 22.0f;
-                    const auto numStr = juce::String (t + 1).paddedLeft ('0', 2) + "  ";
+                    const int displayNum = (t < (int) song.playlistTracks.size() && song.playlistTracks[(std::size_t) t].mixerTrack > 0)
+                                           ? song.playlistTracks[(std::size_t) t].mixerTrack
+                                           : (t + 1);
+                    const auto numStr = juce::String (displayNum).paddedLeft ('0', 2) + "  ";
                     const auto titleStr = numStr + (custom ? juce::String::fromUTF8 (song.playlistTracks[(std::size_t) t].name.c_str())
                                                            : tr ("Pista {0}", { juce::String (t + 1) }));
                     g.setColour (muted ? colour::textDisabled : colour::textPrimary);
@@ -3336,12 +3339,7 @@ void PlaylistComponent::mouseDown (const juce::MouseEvent& e)
                 const auto& s = engine.getSong();
                 const auto& pt = s.playlistTracks[(std::size_t) track];
                 int insertIdx = pt.mixerTrack;
-                bool dupInsert = false;
-                for (int other = 0; other < (int) s.playlistTracks.size(); ++other)
-                    if (other != track && s.playlistTracks[(std::size_t) other].mode != PlaylistTrackMode::unassigned
-                        && s.playlistTracks[(std::size_t) other].mixerTrack == insertIdx)
-                        dupInsert = true;
-                if (insertIdx <= 0 || insertIdx >= (int) s.mixer.size() || dupInsert)
+                if (insertIdx <= 0 || insertIdx >= (int) s.mixer.size())
                 {
                     engine.editSong ([track, &insertIdx] (Song& song) {
                         if (track < 0 || track >= (int) song.playlistTracks.size())
@@ -5145,6 +5143,54 @@ juce::PopupMenu PlaylistComponent::buildTrackMenu (int track)
 
     // 7. Duplicar / Eliminar
     menu.addItem (tr ("Duplicar"), [this, track] { cloneTracksWithDialog (tracksForMenu (track)); });
+    const bool canReplicate = info.mode == PlaylistTrackMode::audio
+                              && info.mixerTrack > 0
+                              && info.mixerTrack < (int) song.mixer.size();
+    menu.addItem (tr ("Replicar"), canReplicate, false, [this, track] {
+        int sharedInsert = -1;
+        bool needInput = false;
+        engine.editSong ([track, &sharedInsert, &needInput] (Song& song) {
+            if (track < 0 || track >= (int) song.playlistTracks.size())
+                return;
+            const auto src = song.playlistTracks[(std::size_t) track];
+            if (src.mode != PlaylistTrackMode::audio || src.mixerTrack <= 0 || src.mixerTrack >= (int) song.mixer.size())
+                return;
+
+            sharedInsert = src.mixerTrack;
+            const int at = track + 1;
+            noteedit::insertTrack (song, at);
+            if ((int) song.playlistTracks.size() <= at)
+                song.playlistTracks.resize ((std::size_t) at + 1);
+
+            auto& dst = song.playlistTracks[(std::size_t) at];
+            dst.mode = PlaylistTrackMode::audio;
+            dst.mixerTrack = sharedInsert;
+            dst.colour = src.colour;
+            dst.icon = src.icon;
+            dst.height = src.height;
+            dst.lockedHeight = src.lockedHeight;
+            dst.grouped = src.grouped;
+
+            const auto baseName = src.name.empty() ? ("Track " + std::to_string (track + 1)) : src.name;
+            dst.name = baseName + " (Rep)";
+
+            auto& strip = song.mixer[(std::size_t) sharedInsert];
+            if (strip.inputChannel < 0 && strip.flInput < 0)
+            {
+                strip.recordSource = RecordSource::externalInput;
+                strip.monitor = InputMonitor::off;
+                needInput = true;
+            }
+        });
+
+        if (sharedInsert > 0)
+        {
+            if (needInput)
+                engine.setInsertInput (sharedInsert, 0, false);
+            if (! engine.isInsertArmed (sharedInsert))
+                engine.setInsertArmed (sharedInsert, true);
+        }
+    });
     menu.addItem (tr ("Eliminar"), [this, track] {
         setSelection ({});
         engine.editSong ([track] (Song& s) { noteedit::removeTrack (s, track); });
@@ -7525,7 +7571,13 @@ void PlaylistComponent::filesDropped (const juce::StringArray& files, int x, int
                     while ((int) s.playlistTracks.size() <= track)
                     {
                         const int idx = (int) s.playlistTracks.size();
-                        const int insertIdx = s.claimFreeInsert();
+                        int insertIdx = juce::jlimit (1, maxMixerTracks - 1, idx + 1);
+                        const bool insertTaken = std::any_of (s.playlistTracks.begin(), s.playlistTracks.end(),
+                                                              [insertIdx] (const PlaylistTrack& existing) {
+                                                                  return existing.mode != PlaylistTrackMode::unassigned && existing.mixerTrack == insertIdx;
+                                                              });
+                        if (insertTaken)
+                            insertIdx = s.claimFreeInsert();
                         PlaylistTrack pt;
                         pt.mode = PlaylistTrackMode::audio;
                         pt.name = (idx == track) ? trackName : ("Voz/Audio " + std::to_string (idx + 1));
