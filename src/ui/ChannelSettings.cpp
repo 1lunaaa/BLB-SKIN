@@ -2914,9 +2914,12 @@ public:
         // issue #32 #7: "Fit to tempo" sets exact lengths (16.45 beats for a loop with a tail, 128 for 32 bars); the knob used
         // to round them to 0.25 and cap them at 64, and every other edit in this panel wrote the rounded value back
         stretch.setSkewFactorFromMidPoint (24.0);
+        stretch.valueFromTextFunction = [] (const juce::String& t) {
+            return t.retainCharacters ("0123456789.,").replaceCharacter (',', '.').getDoubleValue();
+        };
         stretch.onValueChange = [this] {
             const auto mods = juce::ModifierKeys::currentModifiers;
-            if (! mods.isShiftDown() && ! mods.isCommandDown() && ! mods.isCtrlDown())
+            if (stretch.isMouseButtonDown() && ! mods.isShiftDown() && ! mods.isCommandDown() && ! mods.isCtrlDown())
             {
                 const auto v = stretch.getValue();
                 const auto nearestBar = std::round (v / 4.0) * 4.0;
