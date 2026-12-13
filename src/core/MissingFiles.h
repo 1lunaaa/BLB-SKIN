@@ -24,12 +24,25 @@ struct MissingFile
 };
 
 // A plugin a project uses that isn't installed (or wasn't scanned) here, and what LYNX put in its place.
+struct MissingPluginSlotRef
+{
+    int track = -1;
+    int slot = -1;
+    int channel = -1;
+    ForeignPlugin foreign;
+    PluginRef pluginRef;
+    bool enabled = true;
+    float mix = 1.0f;
+};
+
 struct MissingPlugin
 {
     std::string name;
     std::vector<std::string> usedBy;
     std::string replacement; // English, for display ("Built-in synth", "Removed from the mixer"...); may hold "{0}"
     std::string replacementArg; // what "{0}" stands for (a LYNX substitute's effect name), not translated
+    std::vector<MissingPluginSlotRef> locations;
+    bool substituted = false;
 };
 
 // The last component of a path saved on Windows or elsewhere ('\\' and '/' both separate).

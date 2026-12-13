@@ -31,8 +31,14 @@ juce::StringArray browserSearchFolders(); // the Browser's user folders (browser
 
 // Opens the window (non-modal, above the main window). `onApply(saved path → new path)` runs when the user applies
 // the files found; `onClosed` runs when the window goes away (applied or not).
+struct MissingPluginActionCallbacks
+{
+    std::function<juce::String (MissingPlugin&)> onSubstitute;
+    std::function<bool (const MissingPlugin&)> onRemove;
+};
+
 void showMissingFilesDialog (MissingFilesInfo info, std::function<void (const std::map<std::string, std::string>&)> onApply,
-                             std::function<void()> onClosed = {});
+                             std::function<void()> onClosed = {}, MissingPluginActionCallbacks pluginActions = {});
 
 // The window's content, for --snapshot mode (no automatic search, nothing saved): `page` 0 samples, 1 plugins,
 // 2 found automatically; `selectedRow` ≥ 0 selects a row.

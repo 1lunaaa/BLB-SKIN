@@ -635,6 +635,7 @@ public:
         {
             std::string name, user;
             bool instrument = false;
+            MissingPluginSlotRef loc;
         };
         std::vector<Use> uses;
     };

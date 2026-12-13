@@ -166,6 +166,7 @@ public:
 
     std::function<void (const std::map<std::string, std::string>&)> onApply;
     std::function<void()> onCloseRequest; // the window's; none in snapshots
+    MissingPluginActionCallbacks pluginActions;
 
     void showPageForSnapshot (int p, int row)
     {
@@ -391,15 +392,86 @@ private:
         g.setColour (dot);
         g.fillEllipse (14.0f, 12.0f, 8.0f, 8.0f);
 
-        const auto rightWidth = juce::jmin (width / 3, juce::GlyphArrangement::getStringWidthInt (juce::Font (theme::font (theme::type::smallSize)), right) + 8);
+        const int buttonsSpace = (page == Page::plugins && persistent) ? 132 : 0;
+        const auto rightWidth = juce::jmin (juce::jmax (60, (width - buttonsSpace) / 3),
+                                            juce::GlyphArrangement::getStringWidthInt (juce::Font (theme::font (theme::type::smallSize)), right) + 8);
         g.setFont (theme::font (theme::type::body, true));
         g.setColour (theme::colour::textPrimary);
-        g.drawText (name, 32, 5, width - 44 - rightWidth, 18, juce::Justification::centredLeft, true);
+        g.drawText (name, 32, 5, width - 44 - rightWidth - buttonsSpace, 18, juce::Justification::centredLeft, true);
         g.setFont (theme::font (theme::type::smallSize));
         g.setColour (theme::colour::textSecondary);
-        g.drawText (right, width - 12 - rightWidth, 5, rightWidth, 18, juce::Justification::centredRight, true);
+        g.drawText (right, width - 12 - rightWidth - buttonsSpace, 5, rightWidth, 18, juce::Justification::centredRight, true);
         g.setColour (detailColour);
-        g.drawText (detail, 32, 24, width - 44, 16, juce::Justification::centredLeft, true);
+        g.drawText (detail, 32, 24, width - 44 - buttonsSpace, 16, juce::Justification::centredLeft, true);
+    }
+
+    juce::Component* refreshComponentForRow (int row, bool, juce::Component* existing) override
+    {
+        if (page != Page::plugins || ! persistent || row < 0 || row >= (int) info.plugins.size())
+        {
+            delete existing;
+            return nullptr;
+        }
+        struct RowButtons final : juce::Component
+        {
+            juce::TextButton imitate { tr ("Imitate") };
+            juce::TextButton remove { tr ("Remove") };
+            RowButtons()
+            {
+                imitate.setTooltip (tr ("Replace with a built-in effect trying to imitate its saved parameters"));
+                remove.setTooltip (tr ("Remove this missing plugin from its slot and from this problem list"));
+                imitate.setColour (juce::TextButton::buttonColourId, theme::colour::accentMuted);
+                imitate.setColour (juce::TextButton::textColourOffId, theme::colour::textPrimary);
+                remove.setColour (juce::TextButton::buttonColourId, theme::colour::bg3);
+                remove.setColour (juce::TextButton::textColourOffId, theme::colour::textSecondary);
+                addAndMakeVisible (imitate);
+                addAndMakeVisible (remove);
+            }
+            void resized() override
+            {
+                auto r = getLocalBounds().reduced (6, 10);
+                remove.setBounds (r.removeFromRight (56));
+                r.removeFromRight (4);
+                imitate.setBounds (r.removeFromRight (60));
+            }
+        };
+        auto* rb = dynamic_cast<RowButtons*> (existing);
+        if (rb == nullptr)
+        {
+            delete existing;
+            rb = new RowButtons();
+        }
+        rb->imitate.onClick = [this, row] { imitatePluginRow (row); };
+        rb->remove.onClick = [this, row] { removePluginRow (row); };
+        return rb;
+    }
+
+    void imitatePluginRow (int row)
+    {
+        if (row < 0 || row >= (int) info.plugins.size())
+            return;
+        auto& p = info.plugins[(std::size_t) row];
+        if (pluginActions.onSubstitute)
+        {
+            const auto res = pluginActions.onSubstitute (p);
+            if (res.isNotEmpty())
+            {
+                status.setText (res, juce::dontSendNotification);
+                refresh();
+            }
+        }
+    }
+
+    void removePluginRow (int row)
+    {
+        if (row < 0 || row >= (int) info.plugins.size())
+            return;
+        const auto removedName = u8 (info.plugins[(std::size_t) row].name);
+        if (pluginActions.onRemove)
+            pluginActions.onRemove (info.plugins[(std::size_t) row]);
+        info.plugins.erase (info.plugins.begin() + row);
+        status.setText (tr ("Removed {0} from the project and problem list.", { removedName }), juce::dontSendNotification);
+        refresh();
     }
 
     void selectedRowsChanged (int) override { refresh(); }
@@ -629,10 +701,11 @@ juce::StringArray browserSearchFolders()
 }
 
 void showMissingFilesDialog (MissingFilesInfo info, std::function<void (const std::map<std::string, std::string>&)> onApply,
-                             std::function<void()> onClosed)
+                             std::function<void()> onClosed, MissingPluginActionCallbacks pluginActions)
 {
     auto panel = std::make_unique<MissingFilesPanel> (std::move (info), true);
     panel->onApply = std::move (onApply);
+    panel->pluginActions = std::move (pluginActions);
     auto* raw = panel.get();
     auto* window = new MissingFilesWindow (std::move (panel), std::move (onClosed));
     window->setVisible (true);

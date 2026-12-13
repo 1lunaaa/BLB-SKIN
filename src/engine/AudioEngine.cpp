@@ -2968,13 +2968,21 @@ void AudioEngine::prepareFlpImport (const juce::File& file, const std::map<std::
         loadtrace::add ("probe_skipped", 0.0, roots->skipped());
 
         // the project's third-party plugins, to say which channel/insert used each one that is missing
-        for (const auto& c : out.song.channels)
+        for (std::size_t cIdx = 0; cIdx < out.song.channels.size(); ++cIdx)
+        {
+            const auto& c = out.song.channels[cIdx];
             if (c.plugin.foreign.format != ForeignPlugin::Format::none)
-                out.uses.push_back ({ c.plugin.foreign.name, c.name, true });
+                out.uses.push_back ({ c.plugin.foreign.name, c.name, true,
+                                      MissingPluginSlotRef { -1, -1, (int) cIdx, c.plugin.foreign, c.plugin, true, 1.0f } });
+        }
         for (std::size_t t = 0; t < out.song.mixer.size(); ++t)
-            for (const auto& fx : out.song.mixer[t].effects)
+            for (std::size_t sIdx = 0; sIdx < out.song.mixer[t].effects.size(); ++sIdx)
+            {
+                const auto& fx = out.song.mixer[t].effects[sIdx];
                 if (fx.kind == EffectKind::plugin && fx.plugin.foreign.format != ForeignPlugin::Format::none)
-                    out.uses.push_back ({ fx.plugin.foreign.name, userOf (out.song, t), false });
+                    out.uses.push_back ({ fx.plugin.foreign.name, userOf (out.song, t), false,
+                                          MissingPluginSlotRef { (int) t, (int) sIdx, -1, fx.plugin.foreign, fx.plugin, fx.enabled, fx.mix } });
+            }
         // (and the ones inside Patchers, REA_rodada141)
         std::function<void (const PatcherDoc&, const std::string&)> patcherUses = [&] (const PatcherDoc& doc, const std::string& user) {
             for (const auto& n : doc.nodes)
@@ -3159,13 +3167,17 @@ bool AudioEngine::finishFlpImport (PreparedFlp&& prepared, bool asEdit)
             {
                 if (std::find (m.usedBy.begin(), m.usedBy.end(), u.user) == m.usedBy.end())
                     m.usedBy.push_back (u.user);
+                if (u.loc.track >= 0 || u.loc.channel >= 0)
+                    m.locations.push_back (u.loc);
                 m.replacement = u.instrument ? "Built-in synth (a preset chosen by the channel name)" : "Nothing: the slot was left out of the mixer";
             }
         missingPluginDetails.push_back (std::move (m));
     }
     // missing, played by a LYNX substitute that keeps the original for when it is installed
     for (std::size_t t = 0; t < imported.mixer.size(); ++t)
-        for (const auto& fx : imported.mixer[t].effects)
+        for (std::size_t sIdx = 0; sIdx < imported.mixer[t].effects.size(); ++sIdx)
+        {
+            const auto& fx = imported.mixer[t].effects[sIdx];
             if (fx.isSubstitute())
             {
                 const auto name = substituteOriginalName (fx);
@@ -3178,7 +3190,10 @@ bool AudioEngine::finishFlpImport (PreparedFlp&& prepared, bool asEdit)
                 const auto user = userOf (imported, t);
                 if (std::find (it->usedBy.begin(), it->usedBy.end(), user) == it->usedBy.end())
                     it->usedBy.push_back (user);
+                it->locations.push_back (MissingPluginSlotRef { (int) t, (int) sIdx, -1, fx.substituteFor.foreign, fx.substituteFor, fx.enabled, fx.mix });
+                it->substituted = true;
             }
+        }
     // found, but the project's settings are in the other format (VST2 <-> VST3): they play their default sound
     for (const auto& line : prepared.withoutState)
         missingPluginDetails.push_back ({ line.toStdString(), {}, TR_NOOP ("Its default settings: the project saved them for the other format (VST2/VST3)") });
