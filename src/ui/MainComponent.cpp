@@ -1,3 +1,4 @@
+#include "engine/PluginHost.h"
 #include "core/FlWrapper.h"
 #include "core/PluginSubstitutes.h"
 #include "ui/AudioClipboard.h"
@@ -5906,170 +5907,257 @@ void MainComponent::showMissingFiles (bool afterOpening)
                 safe->showImportReport();
         },
         MissingPluginActionCallbacks {
-            // 1. Imitar parametros y reemplazar con efecto nativo
-            [safe] (MissingPlugin& mp) -> juce::String {
+            // 1. Elegir plugin alternativo (VST3/CLAP instalado o efecto nativo) e imitar sus parametros
+            [safe] (MissingPlugin& mp, std::function<void (const juce::String&)> done) {
                 if (safe == nullptr)
-                    return {};
-                auto buildHeuristicSlot = [&] (const MissingPluginSlotRef& loc, int& imitatedCount) -> EffectSlot {
+                    return;
+
+                struct SavedParam { juce::String name; float value = 0.0f; int index = -1; };
+                auto savedParams = std::make_shared<std::vector<SavedParam>>();
+                for (const auto& loc : mp.locations)
+                {
                     PluginIdentity id = loc.foreign.format != ForeignPlugin::Format::none ? pluginIdentity (loc.foreign) : PluginIdentity {};
                     if (id.name.empty())
                         id.name = mp.name;
                     if (id.state.empty() && ! loc.pluginRef.state.empty())
                         base64Decode (loc.pluginRef.state, id.state);
-
-                    if (const auto* entry = findPluginSubstitute (id, false))
-                    {
-                        auto slot = makeSubstituteSlot (*entry, &id, &imitatedCount);
-                        slot.enabled = loc.enabled;
-                        slot.mix = std::clamp (loc.mix * slot.mix, 0.0f, 1.0f);
-                        slot.substituteFor = loc.pluginRef;
-                        if (slot.substituteFor.foreign.format == ForeignPlugin::Format::none && loc.foreign.format != ForeignPlugin::Format::none)
-                            slot.substituteFor.foreign = loc.foreign;
-                        if (slot.substituteFor.name.empty())
-                            slot.substituteFor.name = mp.name;
-                        return slot;
-                    }
-
-                    const auto low = juce::String::fromUTF8 (mp.name.c_str()).toLowerCase();
-                    EffectKind kind = EffectKind::parametricEq;
-                    if (low.contains ("comp") || low.contains ("lala") || low.contains ("la-2a") || low.contains ("1176") || low.contains ("rvox") || low.contains ("cla-"))
-                        kind = EffectKind::fruityCompressor;
-                    else if (low.contains ("limit") || low.contains ("maxim") || low.contains ("l1") || low.contains ("l2") || low.contains ("pro-l"))
-                        kind = EffectKind::fruityLimiter;
-                    else if (low.contains ("verb") || low.contains ("room") || low.contains ("plate") || low.contains ("hall") || low.contains ("space"))
-                        kind = EffectKind::reeverb2;
-                    else if (low.contains ("delay") || low.contains ("echo") || low.contains ("repeater") || low.contains ("h-delay"))
-                        kind = EffectKind::fruityDelay3;
-                    else if (low.contains ("tune") || low.contains ("neptune") || low.contains ("pitch") || low.contains ("melodyne") || low.contains ("meta"))
-                        kind = EffectKind::lynxTune;
-                    else if (low.contains ("chorus") || low.contains ("dimension") || low.contains ("doubler") || low.contains ("microshift"))
-                        kind = EffectKind::fruityChorus;
-                    else if (low.contains ("phaser") || low.contains ("flanger"))
-                        kind = EffectKind::vintagePhaser;
-                    else if (low.contains ("dist") || low.contains ("saturn") || low.contains ("decapitator") || low.contains ("clip") || low.contains ("drive") || low.contains ("tube"))
-                        kind = EffectKind::distortion;
-                    else if (low.contains ("stereo") || low.contains ("width") || low.contains ("imager") || low.contains ("s1"))
-                        kind = EffectKind::stereoEnhancer;
-                    else if (low.contains ("deess") || low.contains ("de-ess") || low.contains ("sibilance"))
-                        kind = EffectKind::parametricEq;
-
-                    auto slot = makeEffectSlot (kind);
-                    slot.enabled = loc.enabled;
-                    slot.mix = loc.mix;
-                    slot.substituteFor = loc.pluginRef;
-                    if (slot.substituteFor.foreign.format == ForeignPlugin::Format::none && loc.foreign.format != ForeignPlugin::Format::none)
-                        slot.substituteFor.foreign = loc.foreign;
-                    if (slot.substituteFor.name.empty())
-                        slot.substituteFor.name = mp.name;
-
-                    // Intentar leer parametros guardados (XML, Waves o VST2) para imitar mix/niveles/tono
                     if (! id.state.empty())
                     {
-                        if (const auto air = freshAirAmounts (id.state))
-                        {
-                            slot.params[0] = std::clamp (0.5f + air->first * 0.35f, 0.0f, 1.0f);
-                            slot.params[1] = std::clamp (0.5f + air->second * 0.45f, 0.0f, 1.0f);
-                            imitatedCount += 2;
-                        }
-                        if (kind == EffectKind::lynxTune)
-                        {
-                            if (const auto sc = pitchCorrectorScale (id.state))
-                            {
-                                slot.params[0] = (float) sc->key / 11.0f;
-                                slot.params[1] = (float) sc->scale / 10.0f;
-                                imitatedCount += 2;
-                            }
-                        }
                         for (const auto& [attr, valStr] : juceXmlStateAttributes (id.state))
                         {
-                            const auto aLow = juce::String (attr).toLowerCase();
                             const float v = juce::String (valStr).getFloatValue();
                             if (v >= 0.0f && v <= 1.0f)
-                            {
-                                if (aLow.contains ("mix") || aLow.contains ("drywet"))
-                                {
-                                    slot.mix = v;
-                                    ++imitatedCount;
-                                }
-                                else if (aLow.contains ("gain") || aLow.contains ("thresh") || aLow.contains ("decay") || aLow.contains ("drive"))
-                                {
-                                    slot.params[0] = v;
-                                    ++imitatedCount;
-                                }
-                                else if (aLow.contains ("ratio") || aLow.contains ("size") || aLow.contains ("feedback") || aLow.contains ("tone"))
-                                {
-                                    slot.params[1] = v;
-                                    ++imitatedCount;
-                                }
-                            }
+                                savedParams->push_back ({ juce::String (attr).toLowerCase(), v, (int) savedParams->size() });
                         }
-                        if (imitatedCount == 0)
+                        if (savedParams->empty())
+                        {
+                            const auto waves = wavesRealWorldParams (id.state);
+                            for (std::size_t k = 0; k < waves.size(); ++k)
+                                if (std::isfinite (waves[k]) && waves[k] >= 0.0 && waves[k] <= 1.0)
+                                    savedParams->push_back ({ {}, (float) waves[k], (int) k });
+                        }
+                        if (savedParams->empty())
                         {
                             FlVst2State vst2;
-                            if (parseFlVst2State (id.state, vst2) && ! vst2.params.empty())
-                            {
-                                const std::size_t n = juce::jmin ((std::size_t) 4, vst2.params.size());
-                                for (std::size_t k = 0; k < n; ++k)
+                            if (parseFlVst2State (id.state, vst2))
+                                for (std::size_t k = 0; k < vst2.params.size(); ++k)
+                                    if (vst2.params[k] >= 0.0f && vst2.params[k] <= 1.0f)
+                                        savedParams->push_back ({ {}, vst2.params[k], (int) k });
+                        }
+                        if (! savedParams->empty())
+                            break;
+                    }
+                }
+
+                juce::PopupMenu menu;
+                auto& host = safe->engine.getPluginHost();
+                auto installedEffects = std::make_shared<std::vector<juce::PluginDescription>>();
+                for (const auto& d : host.getKnownPlugins().getTypes())
+                    if (! d.isInstrument)
+                        installedEffects->push_back (d);
+                std::sort (installedEffects->begin(), installedEffects->end(), [] (const auto& a, const auto& b) {
+                    return a.name.compareIgnoreCase (b.name) < 0;
+                });
+
+                int nextId = 1;
+                const int firstPluginMenuId = nextId;
+                juce::PopupMenu installedMenu;
+                for (const auto& d : *installedEffects)
+                    installedMenu.addItem (nextId++, d.name + " (" + d.pluginFormatName + ")");
+                if (! installedEffects->empty())
+                    menu.addSubMenu (tr ("Installed VST3 / CLAP effects"), installedMenu);
+                else
+                    menu.addItem (-1, tr ("No third-party VST3/CLAP effects scanned"), false, false);
+
+                auto nativeKinds = std::make_shared<std::vector<EffectKind>> (std::initializer_list<EffectKind> {
+                    EffectKind::ridgeStrip, EffectKind::fruityCompressor, EffectKind::crestCompressor,
+                    EffectKind::fruityLimiter, EffectKind::apexLimiter, EffectKind::parametricEq,
+                    EffectKind::facetEq, EffectKind::hushDeEsser, EffectKind::glowLeveler,
+                    EffectKind::aether, EffectKind::ember, EffectKind::reeverb2,
+                    EffectKind::epochVerb, EffectKind::fruityDelay3, EffectKind::lynxTune,
+                    EffectKind::fruityChorus, EffectKind::stereoEnhancer, EffectKind::distortion
+                });
+                const int firstNativeMenuId = nextId;
+                juce::PopupMenu nativeMenu;
+                for (auto k : *nativeKinds)
+                    nativeMenu.addItem (nextId++, juce::String::fromUTF8 (effectInfo (k).name));
+                menu.addSubMenu (tr ("Built-in LYNX effects"), nativeMenu);
+
+                auto* mpPtr = &mp;
+                menu.showMenuAsync (juce::PopupMenu::Options(),
+                    [safe, mpPtr, done = std::move (done), savedParams, installedEffects, nativeKinds, firstPluginMenuId, firstNativeMenuId] (int choice) {
+                        if (safe == nullptr || choice <= 0)
+                            return;
+
+                        juce::String chosenLabel;
+                        int totalImitated = 0;
+
+                        if (choice >= firstPluginMenuId && choice < firstNativeMenuId)
+                        {
+                            const auto& desc = (*installedEffects)[(std::size_t) (choice - firstPluginMenuId)];
+                            chosenLabel = desc.name;
+
+                            PluginRef targetRef;
+                            targetRef.id = desc.createIdentifierString().toStdString();
+                            targetRef.name = desc.name.toStdString();
+
+                            std::vector<std::pair<int, int>> insertedPositions;
+                            safe->engine.editSong ([&] (Song& song) {
+                                for (const auto& loc : mpPtr->locations)
                                 {
-                                    const float pv = vst2.params[k];
-                                    if (pv >= 0.0f && pv <= 1.0f)
+                                    if (loc.track >= 0 && loc.track < (int) song.mixer.size())
                                     {
-                                        slot.params[k] = pv;
-                                        ++imitatedCount;
+                                        EffectSlot slot;
+                                        slot.kind = EffectKind::plugin;
+                                        slot.enabled = loc.enabled;
+                                        slot.mix = loc.mix;
+                                        slot.plugin = targetRef;
+                                        slot.substituteFor = loc.pluginRef;
+                                        if (slot.substituteFor.foreign.format == ForeignPlugin::Format::none && loc.foreign.format != ForeignPlugin::Format::none)
+                                            slot.substituteFor.foreign = loc.foreign;
+                                        if (slot.substituteFor.name.empty())
+                                            slot.substituteFor.name = mpPtr->name;
+
+                                        auto& fxList = song.mixer[(std::size_t) loc.track].effects;
+                                        int placedSlot = -1;
+                                        for (int idx = 0; idx < (int) fxList.size(); ++idx)
+                                        {
+                                            auto& existing = fxList[(std::size_t) idx];
+                                            if ((existing.kind == EffectKind::plugin && (existing.plugin.name == mpPtr->name || existing.plugin.foreign.name == mpPtr->name || existing.plugin.id == mpPtr->name))
+                                                || (existing.isSubstitute() && substituteOriginalName (existing) == mpPtr->name))
+                                            {
+                                                existing = slot;
+                                                placedSlot = idx;
+                                                break;
+                                            }
+                                        }
+                                        if (placedSlot < 0 && (int) fxList.size() < maxEffectSlots)
+                                        {
+                                            const int insertPos = juce::jlimit (0, (int) fxList.size(), loc.slot >= 0 ? loc.slot : (int) fxList.size());
+                                            fxList.insert (fxList.begin() + insertPos, std::move (slot));
+                                            placedSlot = insertPos;
+                                        }
+                                        if (placedSlot >= 0)
+                                            insertedPositions.push_back ({ loc.track, placedSlot });
+                                    }
+                                }
+                            });
+
+                            for (const auto& [trk, slt] : insertedPositions)
+                            {
+                                auto fx = safe->engine.getEffect (trk, slt);
+                                if (auto* pe = dynamic_cast<PluginEffect*> (fx.get()))
+                                {
+                                    if (! pe->hasCrashed())
+                                    {
+                                        auto& instance = pe->getInstance();
+                                        const auto& targetParams = instance.getParameters();
+                                        for (int pi = 0; pi < targetParams.size(); ++pi)
+                                        {
+                                            auto* param = targetParams[pi];
+                                            if (param == nullptr || ! param->isAutomatable())
+                                                continue;
+                                            const auto pName = param->getName (64).toLowerCase();
+                                            bool matched = false;
+                                            for (const auto& sp : *savedParams)
+                                            {
+                                                if (sp.name.isNotEmpty() && (pName.contains (sp.name) || sp.name.contains (pName)))
+                                                {
+                                                    param->setValue (juce::jlimit (0.0f, 1.0f, sp.value));
+                                                    ++totalImitated;
+                                                    matched = true;
+                                                    break;
+                                                }
+                                            }
+                                            if (! matched && pi < (int) savedParams->size() && (*savedParams)[(std::size_t) pi].name.isEmpty())
+                                            {
+                                                param->setValue (juce::jlimit (0.0f, 1.0f, (*savedParams)[(std::size_t) pi].value));
+                                                ++totalImitated;
+                                            }
+                                        }
                                     }
                                 }
                             }
+                            safe->engine.capturePluginStates();
                         }
-                    }
-                    return slot;
-                };
-
-                int totalImitated = 0;
-                juce::String chosenName;
-                safe->engine.editSong ([&] (Song& song) {
-                    const auto ctx = substituteContextOf (song);
-                    for (const auto& loc : mp.locations)
-                    {
-                        if (loc.track >= 0 && loc.track < (int) song.mixer.size())
+                        else
                         {
-                            int imitated = 0;
-                            auto replacement = buildHeuristicSlot (loc, imitated);
-                            if (replacement.kind == EffectKind::lynxTune && ctx.knowsKey())
-                            {
-                                replacement.params[0] = (float) ctx.key / 11.0f;
-                                replacement.params[1] = (float) ctx.scale / 10.0f;
-                            }
-                            chosenName = juce::String::fromUTF8 (effectInfo (replacement.kind).name);
-                            totalImitated += imitated;
-
-                            auto& fxList = song.mixer[(std::size_t) loc.track].effects;
-                            bool replacedExisting = false;
-                            for (auto& existing : fxList)
-                            {
-                                if ((existing.kind == EffectKind::plugin && (existing.plugin.name == mp.name || existing.plugin.foreign.name == mp.name))
-                                    || (existing.isSubstitute() && substituteOriginalName (existing) == mp.name))
+                            const auto kind = (*nativeKinds)[(std::size_t) (choice - firstNativeMenuId)];
+                            chosenLabel = juce::String::fromUTF8 (effectInfo (kind).name);
+                            safe->engine.editSong ([&] (Song& song) {
+                                const auto ctx = substituteContextOf (song);
+                                for (const auto& loc : mpPtr->locations)
                                 {
-                                    existing = replacement;
-                                    replacedExisting = true;
-                                    break;
+                                    if (loc.track >= 0 && loc.track < (int) song.mixer.size())
+                                    {
+                                        auto slot = makeEffectSlot (kind);
+                                        slot.enabled = loc.enabled;
+                                        slot.mix = loc.mix;
+                                        slot.substituteFor = loc.pluginRef;
+                                        if (slot.substituteFor.foreign.format == ForeignPlugin::Format::none && loc.foreign.format != ForeignPlugin::Format::none)
+                                            slot.substituteFor.foreign = loc.foreign;
+                                        if (slot.substituteFor.name.empty())
+                                            slot.substituteFor.name = mpPtr->name;
+
+                                        const auto& infoFx = effectInfo (kind);
+                                        for (int pi = 0; pi < (int) infoFx.params.size() && pi < maxEffectParams; ++pi)
+                                        {
+                                            const auto pName = juce::String::fromUTF8 (infoFx.params[(std::size_t) pi].name).toLowerCase();
+                                            for (const auto& sp : *savedParams)
+                                            {
+                                                if (sp.name.isNotEmpty() && (pName.contains (sp.name) || sp.name.contains (pName)))
+                                                {
+                                                    slot.params[(std::size_t) pi] = sp.value;
+                                                    ++totalImitated;
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                        if (totalImitated == 0)
+                                        {
+                                            const int n = juce::jmin ((int) infoFx.params.size(), (int) savedParams->size());
+                                            for (int pi = 0; pi < n; ++pi)
+                                            {
+                                                slot.params[(std::size_t) pi] = (*savedParams)[(std::size_t) pi].value;
+                                                ++totalImitated;
+                                            }
+                                        }
+                                        if (kind == EffectKind::lynxTune && ctx.knowsKey())
+                                        {
+                                            slot.params[0] = (float) ctx.key / 11.0f;
+                                            slot.params[1] = (float) ctx.scale / 10.0f;
+                                        }
+
+                                        auto& fxList = song.mixer[(std::size_t) loc.track].effects;
+                                        bool replacedExisting = false;
+                                        for (auto& existing : fxList)
+                                        {
+                                            if ((existing.kind == EffectKind::plugin && (existing.plugin.name == mpPtr->name || existing.plugin.foreign.name == mpPtr->name || existing.plugin.id == mpPtr->name))
+                                                || (existing.isSubstitute() && substituteOriginalName (existing) == mpPtr->name))
+                                            {
+                                                existing = slot;
+                                                replacedExisting = true;
+                                                break;
+                                            }
+                                        }
+                                        if (! replacedExisting && (int) fxList.size() < maxEffectSlots)
+                                        {
+                                            const int insertPos = juce::jlimit (0, (int) fxList.size(), loc.slot >= 0 ? loc.slot : (int) fxList.size());
+                                            fxList.insert (fxList.begin() + insertPos, std::move (slot));
+                                        }
+                                    }
                                 }
-                            }
-                            if (! replacedExisting && (int) fxList.size() < maxEffectSlots)
-                            {
-                                const int insertPos = juce::jlimit (0, (int) fxList.size(), loc.slot >= 0 ? loc.slot : (int) fxList.size());
-                                fxList.insert (fxList.begin() + insertPos, std::move (replacement));
-                            }
+                            });
                         }
-                    }
-                });
-                if (chosenName.isEmpty())
-                    return tr ("Could not imitate an instrument channel in a mixer slot.");
-                mp.replacement = TR_NOOP ("LYNX SHARE substitute: {0} (the original plugin is used again once it is installed). FL Studio plays a missing plugin's slot unprocessed: a substitute slot's menu › Bypass all LYNX SHARE substitutes of this project does the same");
-                mp.replacementArg = chosenName.toStdString();
-                mp.substituted = true;
-                safe->updateTitle();
-                return tr ("Replaced {0} with {1} ({2} parameter(s) imitated).",
-                           { juce::String::fromUTF8 (mp.name.c_str()), chosenName, juce::String (totalImitated) });
+
+                        mpPtr->replacement = TR_NOOP ("Replaced by {0} (imitated from original)");
+                        mpPtr->replacementArg = chosenLabel.toStdString();
+                        mpPtr->substituted = true;
+                        safe->updateTitle();
+                        if (done)
+                            done (tr ("Replaced {0} with {1} ({2} parameter(s) imitated).",
+                                      { juce::String::fromUTF8 (mpPtr->name.c_str()), chosenLabel, juce::String (totalImitated) }));
+                    });
             },
             // 2. Eliminar el plugin no encontrado de su casilla y de la lista
             [safe] (const MissingPlugin& mp) -> bool {

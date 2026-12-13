@@ -453,12 +453,14 @@ private:
         auto& p = info.plugins[(std::size_t) row];
         if (pluginActions.onSubstitute)
         {
-            const auto res = pluginActions.onSubstitute (p);
-            if (res.isNotEmpty())
-            {
-                status.setText (res, juce::dontSendNotification);
-                refresh();
-            }
+            auto safePanel = juce::Component::SafePointer<MissingFilesPanel> (this);
+            pluginActions.onSubstitute (p, [safePanel] (const juce::String& res) {
+                if (safePanel != nullptr && res.isNotEmpty())
+                {
+                    safePanel->status.setText (res, juce::dontSendNotification);
+                    safePanel->refresh();
+                }
+            });
         }
     }
 

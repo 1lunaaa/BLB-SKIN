@@ -33,7 +33,7 @@ juce::StringArray browserSearchFolders(); // the Browser's user folders (browser
 // the files found; `onClosed` runs when the window goes away (applied or not).
 struct MissingPluginActionCallbacks
 {
-    std::function<juce::String (MissingPlugin&)> onSubstitute;
+    std::function<void (MissingPlugin&, std::function<void (const juce::String&)>)> onSubstitute;
     std::function<bool (const MissingPlugin&)> onRemove;
 };
 
