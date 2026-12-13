@@ -131,8 +131,15 @@ static int takeTrackPick (const Song& song, int insert, std::int64_t start, std:
     };
     if (insert > 0)
     {
-        // Si hay varias pistas compartiendo este insert (p. ej. pista replicada), priorizar la libre más abajo
-        for (int t = (int) song.playlistTracks.size() - 1; t >= 0; --t)
+        // Priorizar primero la pista que el usuario tiene seleccionada en la Playlist si coincide con este insert y está libre
+        if (song.activePlaylistTrack >= 0 && song.activePlaylistTrack < (int) song.playlistTracks.size())
+        {
+            const auto& sel = song.playlistTracks[(std::size_t) song.activePlaylistTrack];
+            if (sel.mode == PlaylistTrackMode::audio && (sel.mixerTrack == insert || sel.mixerTrack <= 0) && freeAt (song.activePlaylistTrack))
+                return song.activePlaylistTrack;
+        }
+        // Si la seleccionada está ocupada en este tramo, buscar otra pista libre que comparta este insert
+        for (int t = 0; t < (int) song.playlistTracks.size(); ++t)
         {
             const auto& pt = song.playlistTracks[(std::size_t) t];
             if (pt.mode == PlaylistTrackMode::audio && pt.mixerTrack == insert && freeAt (t))

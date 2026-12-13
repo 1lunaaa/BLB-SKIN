@@ -3334,6 +3334,7 @@ void PlaylistComponent::mouseDown (const juce::MouseEvent& e)
             else
                 selectedTracks = { track };
             currentTrack = track;
+            engine.editSong ([track] (Song& song) { song.activePlaylistTrack = track; });
             if (track >= 0 && track < (int) engine.getSong().playlistTracks.size())
             {
                 const auto& s = engine.getSong();
@@ -5173,6 +5174,7 @@ juce::PopupMenu PlaylistComponent::buildTrackMenu (int track)
 
             const auto baseName = src.name.empty() ? ("Track " + std::to_string (track + 1)) : src.name;
             dst.name = baseName + " (Rep)";
+            song.activePlaylistTrack = at;
 
             auto& strip = song.mixer[(std::size_t) sharedInsert];
             if (strip.inputChannel < 0 && strip.flInput < 0)
@@ -5183,6 +5185,8 @@ juce::PopupMenu PlaylistComponent::buildTrackMenu (int track)
             }
         });
 
+        currentTrack = track + 1;
+        selectedTracks = { currentTrack };
         if (sharedInsert > 0)
         {
             if (needInput)
@@ -8894,6 +8898,7 @@ void PlaylistComponent::addBandLabTrack (int kind)
         }
     });
     currentTrack = juce::jmax (0, numTracks() - 1);
+    engine.editSong ([t = currentTrack] (Song& song) { song.activePlaylistTrack = t; });
     refreshTrackLayout();
     updateScrollBars();
     repaint();

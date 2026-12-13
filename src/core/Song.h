@@ -1925,6 +1925,8 @@ struct Song
     // Duration in seconds of the first `ticks` of the song, integrating the tempo automation.
     double secondsForTicks (std::int64_t ticks) const;
 
+    int activePlaylistTrack = -1;
+
     static Song makeDefault();
 };
 
