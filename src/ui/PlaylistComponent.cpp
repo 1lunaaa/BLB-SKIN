@@ -3939,7 +3939,6 @@ void PlaylistComponent::mouseDown (const juce::MouseEvent& e)
         const auto& pt = engine.getSong().playlistTracks[(std::size_t) track];
         if (pt.mode == PlaylistTrackMode::instrument)
         {
-            brush = {};
             const bool isDrumTrack = (pt.name == "Caja de ritmos" || pt.name == "Ritmos");
             engine.editSong ([track, isDrumTrack] (Song& s) {
                 auto patternBelongsToTrack = [&] (int patIdx) {
@@ -4011,7 +4010,9 @@ void PlaylistComponent::mouseDown (const juce::MouseEvent& e)
                                                      [] (const auto& pt) { return pt.mode == PlaylistTrackMode::instrument; });
         if (! hasInstrumentTrack)
             return;
-        brush = {};
+        brush.kind = ClipKind::pattern;
+        brush.index = c.pattern;
+        brush.templateClip = c;
     }
     // a track locked to content places its own content (FL: the paint loop of FUN_00e5cd20 → FUN_01220fe0, round 168f)
     pltracks::applyLockToContent (engine.getSong(), c);
@@ -4656,7 +4657,27 @@ void PlaylistComponent::mouseUp (const juce::MouseEvent& e)
         sortClips (painted);
     }
     else if (drag == Drag::resize || drag == Drag::trimLeft || drag == Drag::timeMove)
+    {
+        if ((drag == Drag::resize || drag == Drag::trimLeft) && dragClip >= 0 && dragClip < (int) engine.getSong().playlist.size())
+        {
+            const auto& trimmed = engine.getSong().playlist[(std::size_t) dragClip];
+            brush.kind = trimmed.kind;
+            brush.index = trimmed.kind == ClipKind::pattern ? trimmed.pattern
+                        : trimmed.kind == ClipKind::audio   ? trimmed.channel
+                                                            : trimmed.automation;
+            brush.templateClip = trimmed;
+        }
         sortClips();
+    }
+    else if (drag == Drag::slip && dragClip >= 0 && dragClip < (int) engine.getSong().playlist.size())
+    {
+        const auto& slipped = engine.getSong().playlist[(std::size_t) dragClip];
+        brush.kind = slipped.kind;
+        brush.index = slipped.kind == ClipKind::pattern ? slipped.pattern
+                    : slipped.kind == ClipKind::audio   ? slipped.channel
+                                                        : slipped.automation;
+        brush.templateClip = slipped;
+    }
 
     rippleOriginals.clear();
     timeMoveOriginals.clear();
