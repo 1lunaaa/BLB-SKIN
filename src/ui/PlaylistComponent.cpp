@@ -5622,6 +5622,7 @@ juce::PopupMenu PlaylistComponent::buildClipMenu (int index, int mouseX)
         const auto baseLegal = juce::File::createLegalFileName (juce::String::fromUTF8 (chSnap.name.c_str()) + " (unique)");
         const auto outFile = folder.getNonexistentChildFile (baseLegal, ".wav", false);
 
+        const bool wasBackwards = clipops::playsBackwards (chSnap, clipSnap);
         const unsigned int numChans = rightPtr != nullptr ? 2u : 1u;
         juce::WavAudioFormat wav;
         if (auto stream = outFile.createOutputStream())
@@ -5634,6 +5635,14 @@ juce::PopupMenu PlaylistComponent::buildClipMenu (int index, int mouseX)
             buf.copyFrom (0, 0, leftPtr + f0, outFrames);
             if (numChans == 2u)
                 buf.copyFrom (1, 0, rightPtr + f0, outFrames);
+            if (wasBackwards)
+            {
+                for (int ch = 0; ch < (int) numChans; ++ch)
+                {
+                    auto* ptr = buf.getWritePointer (ch);
+                    std::reverse (ptr, ptr + outFrames);
+                }
+            }
             if (! writer->writeFromAudioSampleBuffer (buf, 0, outFrames))
                 return;
         }
@@ -5662,9 +5671,11 @@ juce::PopupMenu PlaylistComponent::buildClipMenu (int index, int mouseX)
                 }
             }
             copy.samplePath = outPathStr;
+            copy.sampler.reverse = false;
             copy.zones.clear();
             s.channels.push_back (std::move (copy));
             c.channel = (int) s.channels.size() - 1;
+            c.reversed = false;
             c.offset = 0;
             c.offsetFraction = 0.0f;
         });
