@@ -1,5 +1,6 @@
 #include "ui/BandLabMasteringDrawer.h"
 
+#include "engine/ProjectFile.h"
 #include "ui/Theme.h"
 
 #include <cmath>
@@ -155,9 +156,159 @@ void drawPresetIcon (juce::Graphics& g, int idx, juce::Rectangle<float> box, juc
 }
 } // namespace
 
-BandLabMasteringDrawer::BandLabMasteringDrawer()
+BandLabMasteringDrawer::BandLabMasteringDrawer (AudioEngine& eng)
+    : engine (eng)
 {
     setOpaque (true);
+}
+
+void BandLabMasteringDrawer::applySelectedPreset()
+{
+    if (selectedPreset != 0)
+        return;
+
+    static constexpr const char* kUniversalMasterJson = R"JSON({
+  "format": "lynx-mixer-track",
+  "version": 1,
+  "track": {
+    "name": "Master",
+    "volume": 0.800000011920929,
+    "pan": 0.0,
+    "muted": false,
+    "solo": false,
+    "recordSource": 0,
+    "effects": [
+      {
+        "kind": "fruitySoftClipper",
+        "on": true,
+        "params": [
+          0.78571427,
+          0.8
+        ]
+      },
+      {
+        "kind": "fruityBalance",
+        "on": true,
+        "params": [
+          0.5,
+          0.6888889
+        ]
+      },
+      {
+        "kind": "peq",
+        "on": true,
+        "params": [
+          0.5714286,
+          0.060004994,
+          0.5,
+          0.3730929,
+          0.14285715,
+          0.33333334,
+          0.5,
+          0.4434054,
+          0.14285715,
+          0.4162589,
+          0.4585425,
+          0.4434054,
+          0.14285715,
+          0.5927171,
+          0.5,
+          0.4434054,
+          0.14285715,
+          0.72536373,
+          0.5,
+          0.4434054,
+          0.14285715,
+          0.8257071,
+          0.5,
+          0.4434054,
+          0.42857143,
+          0.92732525,
+          0.5699595,
+          0.4434054,
+          0.5,
+          0.33333334,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "kind": "fruityBloodOverdrive",
+        "on": true,
+        "params": [
+          0.0,
+          0.5,
+          0.0,
+          0.0,
+          0.0,
+          0.89777786
+        ]
+      },
+      {
+        "kind": "kilnChannel",
+        "on": true,
+        "params": [
+          0.56003517,
+          0.43996412,
+          0.4,
+          0.6239179,
+          0.0,
+          0.0,
+          0.0,
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "kind": "fruityBalance",
+        "on": true,
+        "params": [
+          0.5,
+          0.8577778
+        ]
+      },
+      {
+        "kind": "waveCandy",
+        "on": true,
+        "params": [
+          0.4,
+          0.57466656,
+          0.0,
+          0.5,
+          0.0,
+          1.0,
+          0.0,
+          0.5,
+          1.0,
+          1.0,
+          0.5,
+          0.0,
+          0.3,
+          0.5,
+          0.5,
+          0.5,
+          0.3,
+          0.97
+        ]
+      }
+    ]
+  }
+})JSON";
+
+    juce::String err;
+    if (const auto state = ProjectFile::mixerTrackStateFromJson (juce::String::fromUTF8 (kUniversalMasterJson), err))
+    {
+        engine.editSong ([&state] (Song& s) {
+            if (! s.mixer.empty())
+                ProjectFile::applyMixerTrackState (s.mixer[0], *state, false);
+        });
+    }
 }
 
 juce::Rectangle<int> BandLabMasteringDrawer::presetCardBounds (int idx) const
@@ -443,6 +594,7 @@ void BandLabMasteringDrawer::mouseDown (const juce::MouseEvent& e)
         if (presetCardBounds (i).contains (pt))
         {
             selectedPreset = i;
+            applySelectedPreset();
             repaint();
             return;
         }
@@ -478,6 +630,7 @@ void BandLabMasteringDrawer::mouseDown (const juce::MouseEvent& e)
     }
     if (applyBtnBounds().contains (pt))
     {
+        applySelectedPreset();
         repaint();
     }
 }

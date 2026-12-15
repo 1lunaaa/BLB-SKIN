@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/AudioEngine.h"
+
 #include <array>
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -9,9 +11,10 @@ namespace lynx
 class BandLabMasteringDrawer final : public juce::Component
 {
 public:
-    BandLabMasteringDrawer();
+    explicit BandLabMasteringDrawer (AudioEngine& engine);
 
     std::function<void()> onClose;
+    void applySelectedPreset();
 
     void paint (juce::Graphics& g) override;
     void mouseMove (const juce::MouseEvent& e) override;
@@ -35,6 +38,7 @@ private:
 
     void updateIntensityFromX (int x);
 
+    AudioEngine& engine;
     int selectedPreset = 0;
     int hoverPreset = -1;
     bool hoverSpeaker = false;

@@ -679,7 +679,7 @@ public:
     std::function<void (int channel, ChannelDef)> onInstrumentChosen;
 
     PlaylistArea (PatternPicker& p, PlaylistComponent& l, AudioEngine& eng)
-        : engine (eng), picker (p), playlist (l), soundsDrawer (eng), lyricsDrawer (eng), instrumentDrawer (eng), fxDrawer (eng)
+        : engine (eng), picker (p), playlist (l), soundsDrawer (eng), lyricsDrawer (eng), masteringDrawer (eng), instrumentDrawer (eng), fxDrawer (eng)
     {
         addAndMakeVisible (picker);
         addAndMakeVisible (playlist);
@@ -824,6 +824,8 @@ public:
             instrumentDrawer.setVisible (false);
         }
         masteringDrawer.setVisible (masteringOpen);
+        if (masteringOpen)
+            masteringDrawer.applySelectedPreset();
         resized();
         repaint();
     }
