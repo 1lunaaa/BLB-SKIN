@@ -824,8 +824,6 @@ public:
             instrumentDrawer.setVisible (false);
         }
         masteringDrawer.setVisible (masteringOpen);
-        if (masteringOpen)
-            masteringDrawer.applySelectedPreset();
         resized();
         repaint();
     }

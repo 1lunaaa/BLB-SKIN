@@ -304,9 +304,14 @@ void BandLabMasteringDrawer::applySelectedPreset()
     juce::String err;
     if (const auto state = ProjectFile::mixerTrackStateFromJson (juce::String::fromUTF8 (kUniversalMasterJson), err))
     {
-        engine.editSong ([&state] (Song& s) {
+        const bool enabled = ! bypassActive;
+        engine.editSong ([&state, enabled] (Song& s) {
             if (! s.mixer.empty())
+            {
                 ProjectFile::applyMixerTrackState (s.mixer[0], *state, false);
+                for (auto& fx : s.mixer[0].effects)
+                    fx.enabled = enabled;
+            }
         });
     }
 }
@@ -586,6 +591,12 @@ void BandLabMasteringDrawer::mouseDown (const juce::MouseEvent& e)
     if (speakerBtnBounds().contains (pt))
     {
         bypassActive = ! bypassActive;
+        const bool enabled = ! bypassActive;
+        engine.editSong ([enabled] (Song& s) {
+            if (! s.mixer.empty())
+                for (auto& fx : s.mixer[0].effects)
+                    fx.enabled = enabled;
+        });
         repaint();
         return;
     }
@@ -594,7 +605,6 @@ void BandLabMasteringDrawer::mouseDown (const juce::MouseEvent& e)
         if (presetCardBounds (i).contains (pt))
         {
             selectedPreset = i;
-            applySelectedPreset();
             repaint();
             return;
         }
